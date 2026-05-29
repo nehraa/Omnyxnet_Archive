@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OmnyxNet</string>
+    <string name="bio_signature_prompt">Look at the camera to verify you are human</string>
+    <string name="bio_signature_verifying">Verifying bio-signature…</string>
+    <string name="bio_signature_failed">Bio-signature verification failed. Please try again.</string>
+    <string name="encryption_mode_fortress">Fortress (Asymmetric)</string>
+    <string name="encryption_mode_warrior">Warrior (Symmetric)</string>
+    <string name="encryption_mode_berserker">Berserker (No encryption)</string>
+    <string name="burn_initiate">Initiate Mutual Burn</string>
+    <string name="burn_confirm">Confirm Mutual Burn</string>
+    <string name="burn_warning">This will permanently delete all conversation data on both devices.</string>
+    <string name="digital_twin_enabled">Digital Twin Active</string>
+    <string name="digital_twin_disclaimer">You are interacting with an AI proxy, not the actual user.</string>
+    <string name="flow_state_detected">Flow State Detected</string>
+    <string name="soundscape_enabled">Vibe Soundscape On</string>
+    <string name="gamification_enabled">Dream Map Quests On</string>
+</resources>

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AndroidManifest.xml — OmnyxNet Communications Platform
+     All permissions are declared here as required by the design/requirements
+     document. See individual requirement references below.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- ── Network ────────────────────────────────────────────────────────── -->
+    <!-- Requirement 17: P2P Network Integration -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+
+    <!-- ── Mesh Networking ────────────────────────────────────────────────── -->
+    <!-- Requirement 15: Adversarial Mesh Networking (BLE + Wi-Fi Direct) -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- ── Camera / Bio-Signature ─────────────────────────────────────────── -->
+    <!-- Requirement 9: Bio-Signature Bot Prevention -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- ── Microphone (Entropy + Haptic Vocal Resonance) ─────────────────── -->
+    <!-- Requirement 2.6: Entropy Collection; Requirement 4: Haptic Vocal -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- ── Vibration ──────────────────────────────────────────────────────── -->
+    <!-- Requirement 4: Haptic Vocal Resonance -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- ── Foreground Service ─────────────────────────────────────────────── -->
+    <!-- Required to keep the Rust backend IPC connection alive while app is in
+         background (Digital Twin offline proxy — Requirement 6). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- ── Body Sensors (Sync-State Flow Detection) ───────────────────────── -->
+    <!-- Requirement 13: Sync-State Flow Detection -->
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- ── Wake Lock (Background Mesh Relay) ──────────────────────────────── -->
+    <!-- Requirement 15: Mesh relay must operate with screen off -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application
+        android:name=".OmnyxNetApplication"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.OmnyxNet"
+        android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        tools:targetApi="33">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Backend IPC foreground service — keeps the Rust IPC socket alive -->
+        <service
+            android:name=".services.BackendForegroundService"
+            android:foregroundServiceType="connectedDevice"
+            android:exported="false" />
+
+        <!-- Wi-Fi Direct receiver -->
+        <receiver
+            android:name=".services.WifiDirectReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.wifi.p2p.STATE_CHANGED" />
+                <action android:name="android.net.wifi.p2p.PEERS_CHANGED" />
+                <action android:name="android.net.wifi.p2p.CONNECTION_INFO_AVAILABLE" />
+                <action android:name="android.net.wifi.p2p.THIS_DEVICE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

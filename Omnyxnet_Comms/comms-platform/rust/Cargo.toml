@@ -1,0 +1,50 @@
+[package]
+name = "omnyxnet-backend"
+version = "0.1.0"
+edition = "2021"
+description = "OmnyxNet Communications Platform — Backend Core (Rust)"
+
+[[bin]]
+name = "omnyxnet-backend"
+path = "src/main.rs"
+
+[lib]
+name = "omnyxnet_backend"
+path = "src/lib.rs"
+
+[dependencies]
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+# Cryptography
+aes-gcm = "0.10"          # AES-256-GCM (Warrior mode)
+rsa = { version = "0.9", features = ["sha2"] }  # RSA-4096 (Fortress mode)
+rand = "0.8"
+rand_core = { version = "0.6", features = ["getrandom"] }
+sha2 = "0.10"
+hmac = "0.12"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+bincode = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+# Error handling
+anyhow = "1"
+thiserror = "1"
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# File system
+tempfile = "3"
+# Memory / secure wipe
+zeroize = { version = "1", features = ["derive", "zeroize_derive"] }
+# Unix IPC / shared memory
+nix = { version = "0.27", features = ["mman", "signal"] }
+# IPC transport
+tokio-util = { version = "0.7", features = ["codec"] }
+bytes = "1"
+
+[dev-dependencies]
+tokio-test = "0.4"

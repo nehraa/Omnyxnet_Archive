@@ -1,0 +1,20 @@
+# Binaries
+*.log
+/tmp/omnyxnet_*
+bin/
+
+# Go
+/go/bin/
+/go/pkg/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+
+# OS
+.DS_Store
+rust/target/

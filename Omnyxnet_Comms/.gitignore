@@ -1,0 +1,14 @@
+
+# Rust build artifacts
+comms-platform/rust/target/
+
+# Python bytecode
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+*.egg-info/
+dist/
+.pytest_cache/
+
+# Go build artifacts
+comms-platform/go/omnyxnet-comms

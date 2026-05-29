@@ -1,0 +1,64 @@
+version: '3.8'
+services:
+  # Test runner service with all dependencies
+  test-runner:
+    build:
+      context: ..
+      dockerfile: Dockerfile.dev
+    volumes:
+      - ..:/app
+    working_dir: /app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+    # Dockerfile.dev already has pycapnp, click, pyyaml, pytest, numpy
+    command: bash -c "pytest python/src -q --tb=short"
+    networks:
+      - test-network
+
+  # Python test service
+  python-tests:
+    build:
+      context: ..
+      dockerfile: Dockerfile.dev
+    volumes:
+      - ..:/app
+    working_dir: /app/python
+    environment:
+      - PYTHONUNBUFFERED=1
+    # Dockerfile.dev already has necessary dependencies
+    command: bash -c "python main.py --help && echo 'CLI tests passed'"
+    networks:
+      - test-network
+
+  # Website server service for API testing
+  website-server:
+    build:
+      context: ..
+      dockerfile: Dockerfile.dev
+    volumes:
+      - ..:/app
+    working_dir: /app/website/server
+    ports:
+      - "5000:5000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PORT=5000
+    # Only install packages not in base image
+    command: bash -c "pip install --user flask flask-cors requests && python app.py"
+    networks:
+      - test-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  test-network:
+    driver: bridge
+
+# Usage:
+#   docker-compose -f docker/docker-compose.test.yml up --build
+#   docker-compose -f docker/docker-compose.test.yml run test-runner pytest tests/ -q
+#   docker-compose -f docker/docker-compose.test.yml down

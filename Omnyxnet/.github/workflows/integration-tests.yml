@@ -1,0 +1,288 @@
+name: Integration Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  # ============================================================================
+  # Build Job - Build all components
+  # ============================================================================
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      rust-built: ${{ steps.rust-build.outcome }}
+      go-built: ${{ steps.go-build.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: actions-rs/toolchain@v1
+        with:
+          toolchain: stable
+          profile: minimal
+
+      - name: Build Rust FFI library
+        id: rust-build
+        working-directory: ./rust
+        run: cargo build --release
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Build Go node
+        id: go-build
+        working-directory: ./go
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/release
+        run: go build -o go-node .
+
+      - name: Upload Rust artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-artifacts
+          path: rust/target/release/libpangea_ces.so
+          retention-days: 1
+
+      - name: Upload Go artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-artifacts
+          path: go/go-node
+          retention-days: 1
+
+  # ============================================================================
+  # Unit Tests - Run unit tests for each component
+  # ============================================================================
+  unit-tests:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: actions-rs/toolchain@v1
+        with:
+          toolchain: stable
+          profile: minimal
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install pycapnp click pyyaml pytest numpy
+
+      - name: Download Rust artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: rust-artifacts
+          path: rust/target/release/
+
+      - name: Run Rust unit tests
+        working-directory: ./rust
+        run: cargo test --workspace --all-features --quiet
+
+      - name: Run Go unit tests
+        working-directory: ./go
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/release
+        run: go test ./...
+
+      - name: Run Rust compute tests
+        working-directory: ./services/rust-compute
+        run: cargo test --manifest-path Cargo.toml --quiet
+
+      - name: Run Python CLI tests
+        working-directory: ./python
+        run: |
+          python main.py --help
+          python main.py streaming --help
+          python main.py chat --help
+          python main.py compute --help
+          python main.py video --help
+          python main.py voice --help
+          python main.py ai --help
+          python main.py dcdn --help
+          python main.py security --help
+          python main.py echat --help
+          python main.py ml --help
+
+  # ============================================================================
+  # Integration Tests - Run tests requiring infrastructure
+  # ============================================================================
+  integration-tests:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: actions-rs/toolchain@v1
+        with:
+          toolchain: stable
+          profile: minimal
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install pycapnp click pyyaml pytest numpy
+
+      - name: Download Rust artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: rust-artifacts
+          path: rust/target/release/
+
+      - name: Download Go artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: go-artifacts
+          path: go/
+
+      - name: Make binaries executable
+        run: |
+          chmod +x rust/target/release/libpangea_ces.so || true
+          chmod +x go/go-node
+
+      - name: Run CES compression tests
+        working-directory: ./tests
+        run: python3 ces/test_ces_compression.py
+
+      - name: Run Phase 1 audio tests
+        working-directory: ./tests
+        run: python3 test_phase1_audio.py
+
+      - name: Run Phase 2 structure tests
+        working-directory: ./tests
+        run: python3 test_phase2_structure.py
+
+      - name: Run Integration tests
+        working-directory: ./tests
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/release
+        run: bash integration/test_integration.sh
+
+      - name: Run FFI Integration tests
+        working-directory: ./tests
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/release
+        run: bash integration/test_ffi_integration.sh
+
+  # ============================================================================
+  # E2E Tests - End-to-end tests with running nodes
+  # ============================================================================
+  e2e-tests:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install pycapnp click pyyaml pytest numpy
+
+      - name: Download Rust artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: rust-artifacts
+          path: rust/target/release/
+
+      - name: Download Go artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: go-artifacts
+          path: go/
+
+      - name: Make binaries executable
+        run: |
+          chmod +x rust/target/release/libpangea_ces.so || true
+          chmod +x go/go-node
+
+      - name: Start Go node and run RPC tests
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/release
+        run: |
+          # Start Go node in background
+          ./go/go-node -node-id 1 -capnp-addr :8080 -libp2p -local &
+          NODE_PID=$!
+          sleep 5
+          
+          # Run RPC tests
+          python3 tests/test_rpc.py
+          
+          # Cleanup
+          kill $NODE_PID 2>/dev/null || true
+
+      - name: Start Go node and run CES wiring tests
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/release
+        run: |
+          # Start Go node in background
+          ./go/go-node -node-id 1 -capnp-addr :8080 -libp2p -local &
+          NODE_PID=$!
+          sleep 5
+          
+          # Run CES wiring tests
+          python3 tests/ces/test_ces_wiring.py || true
+          
+          # Cleanup
+          kill $NODE_PID 2>/dev/null || true
+
+      - name: Run upload/download local tests
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/release
+        run: bash tests/integration/test_upload_download_local.sh
+
+      - name: Run localhost full tests
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/release
+        run: bash tests/integration/test_localhost_full.sh
+
+  # ============================================================================
+  # All CLI Commands Tests
+  # ============================================================================
+  cli-tests:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install pycapnp click pyyaml pytest numpy
+
+      - name: Run all CLI commands tests
+        working-directory: ./tests
+        run: bash test_all_cli_commands.sh

@@ -1,0 +1,199 @@
+version: '3.9'
+
+services:
+  # Go Orchestrator - RPC Server and Gradient Aggregation
+  go-orchestrator:
+    build:
+      context: ../services/go-orchestrator
+      dockerfile: Dockerfile
+    container_name: go-orchestrator
+    hostname: go-orchestrator
+    ports:
+      - "8080:8080"  # RPC port exposed to host
+    environment:
+      - NODE_ID=1
+      - RPC_ADDR=0.0.0.0:8080
+      - LOG_LEVEL=info
+      - DD_ENV=production
+      - DD_SERVICE=go-orchestrator
+      - DD_VERSION=0.6.0-alpha
+      - NEW_RELIC_APP_NAME=go-orchestrator
+      - SENTRY_ENVIRONMENT=production
+    env_file:
+      - ../tools/.env
+    networks:
+      - pangea-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      - localstack
+      - prometheus
+
+  # Rust Compute Core - Data Preprocessing and Serialization
+  rust-compute:
+    build:
+      context: ../services/rust-compute
+      dockerfile: Dockerfile
+    container_name: rust-compute
+    hostname: rust-compute
+    ports:
+      - "9090:9090"  # RPC port for compute operations
+      - "9091:9091"  # Metrics port
+    environment:
+      - NODE_ID=2
+      - LISTEN=0.0.0.0:9090
+      - ORCHESTRATOR=go-orchestrator:8080
+      - WORKERS=4
+      - CHUNK_SIZE=32
+      - RUST_LOG=info
+    env_file:
+      - ../tools/.env
+    networks:
+      - pangea-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9090"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      go-orchestrator:
+        condition: service_healthy
+      prometheus:
+        condition: service_started
+
+  # Python AI Service - Zero-Copy Training and Gradient Computation
+  python-worker-1:
+    build:
+      context: ../services/python-ai-client
+      dockerfile: Dockerfile
+    container_name: python-worker-1
+    hostname: python-worker-1
+    ports:
+      - "8081:8081"  # Metrics port
+    environment:
+      - WORKER_ID=1
+      - ORCHESTRATOR_HOST=go-orchestrator
+      - ORCHESTRATOR_PORT=8080
+      - COMPUTE_HOST=rust-compute
+      - COMPUTE_PORT=9090
+      - BATCH_SIZE=32
+      - EPOCHS=5
+      - PYTHONUNBUFFERED=1
+      - METRICS_PORT=8081
+      - DD_ENV=production
+      - DD_SERVICE=python-ai-client
+      - DD_VERSION=0.6.0-alpha
+      - NEW_RELIC_APP_NAME=python-ai-client
+      - SENTRY_ENVIRONMENT=production
+    env_file:
+      - ../tools/.env
+    networks:
+      - pangea-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      go-orchestrator:
+        condition: service_healthy
+      rust-compute:
+        condition: service_healthy
+      localstack:
+        condition: service_started
+      prometheus:
+        condition: service_started
+
+  # Prometheus - Metrics Collection and Monitoring
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    hostname: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    networks:
+      - pangea-network
+    restart: unless-stopped
+
+  # Grafana - Metrics Visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    hostname: grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=changeme
+      - GF_USERS_ALLOW_SIGN_UP=false
+    networks:
+      - pangea-network
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+
+  # LocalStack - Local AWS Cloud Stack
+  localstack:
+    image: localstack/localstack:2.0
+    container_name: localstack
+    hostname: localstack
+    ports:
+      - "4566:4566"
+      - "4571:4571"
+    environment:
+      - SERVICES=s3,sqs,lambda,dynamodb
+      - DEBUG=1
+      - DATA_DIR=/tmp/localstack/data
+      - DOCKER_HOST=unix:///var/run/docker.sock
+    env_file:
+      - ../tools/.env
+    volumes:
+      - localstack-data:/tmp/localstack
+      # Mounting Docker socket is required for LocalStack Lambda functionality.
+      # WARNING: This grants the container full access to the Docker daemon and should NEVER be used in production.
+      # If Lambda is not needed, remove this mount. Using read-only mount to limit write access.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - pangea-network
+    restart: unless-stopped
+
+networks:
+  pangea-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  # Optional: shared volumes for data between services
+  shared-data:
+    driver: local
+  # Prometheus data persistence
+  prometheus-data:
+    driver: local
+  # Grafana data persistence
+  grafana-data:
+    driver: local
+  # LocalStack data persistence
+  localstack-data:
+    driver: local

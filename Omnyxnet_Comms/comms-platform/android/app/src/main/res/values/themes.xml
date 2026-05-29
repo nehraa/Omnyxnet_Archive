@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base theme — dark by default to match the OmnyxNet design language -->
+    <style name="Theme.OmnyxNet" parent="Theme.Material3.Dark.NoActionBar">
+        <!-- Primary brand color: deep violet -->
+        <item name="colorPrimary">#7C3AED</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#4C1D95</item>
+        <item name="colorOnPrimaryContainer">#EDE9FE</item>
+        <!-- Secondary: electric cyan (Vibe Nebula accent) -->
+        <item name="colorSecondary">#06B6D4</item>
+        <item name="colorOnSecondary">#000000</item>
+        <!-- Background: near-black -->
+        <item name="colorBackground">#0A0A0F</item>
+        <item name="colorOnBackground">#F3F4F6</item>
+        <!-- Surface: dark card -->
+        <item name="colorSurface">#131318</item>
+        <item name="colorOnSurface">#F3F4F6</item>
+        <!-- Error: crimson (Burn command) -->
+        <item name="colorError">#DC2626</item>
+        <item name="colorOnError">#FFFFFF</item>
+        <!-- Status bar -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

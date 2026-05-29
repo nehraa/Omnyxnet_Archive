@@ -1,0 +1,117 @@
+# Binaries
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool
+*.out
+
+# Dependency directories
+vendor/
+
+# Go workspace file
+go.work
+
+# Generated Cap'n Proto files
+*_capnp.go
+schema.capnp.go
+*.capnp.go
+!go/schema.capnp.go
+
+# Generated binaries
+go/go-node
+go-node
+go/pangea-go
+pangea-go
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+
+# Rust
+rust/target/
+*.rs.bk
+Cargo.lock
+
+# Go
+go/bin/
+go/Makefile
+
+# Shared memory
+/dev/shm/*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+setup.log
+*/setup.log
+test_log.txt
+*.log
+node.log
+node.pid
+bootstrap_peer.txt
+
+# Temporary files
+temp_*.json
+*.json.tmp
+temp_*
+
+# Test files and media - DO NOT COMMIT
+test_media/
+test_results/
+test_streams/
+benchmarks/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.npy
+*.npz
+*.wav
+*.mp3
+*.flac
+big_*.mp4
+sample_*.wav
+video_frames.*
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Website backend data
+Website/backend/data/
+Website/server/data/
+Website/server/__pycache__/
+# Ignore environment files (secrets)
+Website/server/.env
+
+#keys
+*ces_key
+.ces_key
+
+# Environment files with secrets
+tools/.env

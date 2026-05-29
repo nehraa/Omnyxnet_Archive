@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+    "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+
+    <!-- ── Identity ──────────────────────────────────────────────────────── -->
+    <key>CFBundleIdentifier</key>
+    <string>com.omnyxnet.comms</string>
+    <key>CFBundleName</key>
+    <string>OmnyxNet</string>
+    <key>CFBundleDisplayName</key>
+    <string>OmnyxNet</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>LSRequiresIPhoneOS</key>
+    <true/>
+
+    <!-- ── Minimum OS ─────────────────────────────────────────────────────── -->
+    <!-- Requirement 18.1: iOS 15+ -->
+    <key>MinimumOSVersion</key>
+    <string>15.0</string>
+
+    <!-- ── Privacy usage descriptions ───────────────────────────────────── -->
+    <!-- Requirement 9: Bio-Signature (camera) -->
+    <key>NSCameraUsageDescription</key>
+    <string>OmnyxNet uses the front camera for Bio-Signature verification to confirm you are a real human, and for video calls inside Dimensions.</string>
+
+    <!-- Requirement 2.6: Entropy from microphone; Requirement 4: Haptic Vocal -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>OmnyxNet uses the microphone for voice communication inside Dimensions and to collect hardware entropy for encryption key generation.</string>
+
+    <!-- Requirement 13: Sync-State Flow Detection (HealthKit heart rate) -->
+    <key>NSHealthShareUsageDescription</key>
+    <string>OmnyxNet reads your heart rate from HealthKit to detect Sync-State Flow with your conversation partner.</string>
+    <key>NSHealthUpdateUsageDescription</key>
+    <string>OmnyxNet does not write health data.</string>
+
+    <!-- Requirement 2.6: Accelerometer entropy -->
+    <key>NSMotionUsageDescription</key>
+    <string>OmnyxNet uses the accelerometer to supplement cryptographic entropy for encryption key generation.</string>
+
+    <!-- Requirement 15: BLE mesh (CoreBluetooth) -->
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>OmnyxNet uses Bluetooth to form a mesh network with nearby devices when internet is unavailable.</string>
+    <key>NSBluetoothPeripheralUsageDescription</key>
+    <string>OmnyxNet uses Bluetooth to form a mesh network with nearby devices when internet is unavailable.</string>
+
+    <!-- ── Background modes ───────────────────────────────────────────────── -->
+    <!-- Digital Twin offline proxy (Requirement 6) needs fetch + remote-notification -->
+    <!-- Mesh relay needs bluetooth-central + external-accessory -->
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>fetch</string>
+        <string>remote-notification</string>
+        <string>voip</string>
+        <string>bluetooth-central</string>
+        <string>bluetooth-peripheral</string>
+        <string>processing</string>
+    </array>
+
+    <!-- ── ARKit (Bio-Signature face tracking) ───────────────────────────── -->
+    <key>NSFaceIDUsageDescription</key>
+    <string>OmnyxNet uses ARKit face tracking for Bio-Signature bot prevention.</string>
+
+    <!-- ── App Transport Security ────────────────────────────────────────── -->
+    <!-- All connections must be encrypted (Requirement 2) -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <false/>
+    </dict>
+
+    <!-- ── UI ─────────────────────────────────────────────────────────────── -->
+    <key>UILaunchScreen</key>
+    <dict/>
+    <key>UIRequiresFullScreen</key>
+    <true/>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    </array>
+    <key>UIUserInterfaceStyle</key>
+    <string>Dark</string>
+
+</dict>
+</plist>

@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OmnyxNet Test Frontend</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 800px;
+            width: 100%;
+            padding: 30px;
+        }
+        
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        
+        .status {
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+        
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .metric-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .metric-label {
+            font-size: 12px;
+            color: #6c757d;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+        
+        .metric-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .messages {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+        }
+        
+        .message {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .message-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: #6c757d;
+        }
+        
+        .message-content {
+            color: #333;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+        
+        button {
+            flex: 1;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        button.primary {
+            background: #667eea;
+            color: white;
+        }
+        
+        button.primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        button.secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        button.secondary:hover {
+            background: #5a6268;
+        }
+        
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .encryption-mode {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .mode-btn {
+            flex: 1;
+            padding: 10px;
+            border: 2px solid #dee2e6;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .mode-btn.active {
+            border-color: #667eea;
+            background: #667eea;
+            color: white;
+        }
+        
+        .mode-btn:hover {
+            border-color: #667eea;
+        }
+        
+        .dream-map-container {
+            background: #000;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        #dream-map {
+            width: 100%;
+            height: 400px;
+            display: block;
+        }
+        
+        .dream-map-info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+        }
+        
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #dee2e6;
+        }
+        
+        .tab {
+            padding: 10px 20px;
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+            font-weight: 600;
+            color: #6c757d;
+            transition: all 0.3s;
+        }
+        
+        .tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+        }
+        
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌐 OmnyxNet Test Frontend</h1>
+        <p style="color: #6c757d; margin-bottom: 20px;">Testing WebSocket connection to Rust backend</p>
+        
+        <div id="status" class="status disconnected">
+            ⚠️ Disconnected from backend
+        </div>
+        
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('metrics')">📊 Metrics</button>
+            <button class="tab" onclick="switchTab('dreammap')">🗺️ Dream Map</button>
+            <button class="tab" onclick="switchTab('messages')">💬 Messages</button>
+        </div>
+        
+        <div id="metrics-tab" class="tab-content active">
+            <div class="encryption-mode">
+                <div class="mode-btn active" data-mode="berserker">
+                    <strong>Berserker</strong><br>
+                    <small>No Encryption</small>
+                </div>
+                <div class="mode-btn" data-mode="warrior">
+                    <strong>Warrior</strong><br>
+                    <small>AES-256</small>
+                </div>
+                <div class="mode-btn" data-mode="fortress">
+                    <strong>Fortress</strong><br>
+                    <small>RSA+AES</small>
+                </div>
+            </div>
+            
+            <div class="metrics">
+                <div class="metric-card">
+                    <div class="metric-label">Active Peers</div>
+                    <div class="metric-value" id="active-peers">0</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Total Power</div>
+                    <div class="metric-value" id="total-power">0</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Encryption</div>
+                    <div class="metric-value" id="encryption-level">Berserker</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Messages</div>
+                    <div class="metric-value" id="message-count">0</div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="dreammap-tab" class="tab-content">
+            <div class="dream-map-container">
+                <canvas id="dream-map"></canvas>
+                <div class="dream-map-info">
+                    <div>Sentiment: <span id="sentiment-value">Neutral</span></div>
+                    <div>Vertices: <span id="vertex-count">0</span></div>
+                    <div>Rotation: <span id="rotation-speed">1.0x</span></div>
+                </div>
+            </div>
+            <p style="color: #6c757d; font-size: 14px;">
+                🗺️ Dream Map visualizes conversation sentiment as a 3D terrain. 
+                Positive emotions create peaks, negative create valleys.
+            </p>
+        </div>
+        
+        <div id="messages-tab" class="tab-content">
+            <div class="messages" id="messages">
+                <p style="color: #6c757d; text-align: center;">No messages yet. Waiting for data from backend...</p>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button class="primary" onclick="connect()">Connect</button>
+            <button class="secondary" onclick="disconnect()">Disconnect</button>
+            <button class="primary" onclick="sendTestMessage()">Send Test Message</button>
+        </div>
+    </div>
+    
+    <script>
+        let ws = null;
+        let messageCount = 0;
+        let currentMode = 'berserker';
+        
+        // Dream Map 3D
+        let scene, camera, renderer, terrain;
+        let sentimentHistory = [];
+        let animationId = null;
+        
+        function initDreamMap() {
+            const canvas = document.getElementById('dream-map');
+            const container = canvas.parentElement;
+            
+            // Scene setup
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a1a);
+            scene.fog = new THREE.Fog(0x0a0a1a, 10, 50);
+            
+            // Camera
+            camera = new THREE.PerspectiveCamera(
+                75,
+                container.clientWidth / 400,
+                0.1,
+                1000
+            );
+            camera.position.set(0, 5, 10);
+            camera.lookAt(0, 0, 0);
+            
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(container.clientWidth, 400);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(5, 10, 5);
+            scene.add(directionalLight);
+            
+            const pointLight = new THREE.PointLight(0x667eea, 1, 50);
+            pointLight.position.set(0, 5, 0);
+            scene.add(pointLight);
+            
+            // Create initial terrain
+            createTerrain(0);
+            
+            // Start animation
+            animate();
+            
+            // Handle resize
+            window.addEventListener('resize', () => {
+                camera.aspect = container.clientWidth / 400;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, 400);
+            });
+        }
+        
+        function createTerrain(sentiment) {
+            // Remove old terrain
+            if (terrain) {
+                scene.remove(terrain);
+                terrain.geometry.dispose();
+                terrain.material.dispose();
+            }
+            
+            // Create low-poly terrain (retro style)
+            const size = 20;
+            const segments = 16; // Low poly count
+            const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
+            
+            // Modify vertices based on sentiment
+            const vertices = geometry.attributes.position.array;
+            for (let i = 0; i < vertices.length; i += 3) {
+                const x = vertices[i];
+                const y = vertices[i + 1];
+                
+                // Create waves based on sentiment
+                const distance = Math.sqrt(x * x + y * y);
+                const wave = Math.sin(distance * 0.5 + Date.now() * 0.001) * sentiment * 2;
+                const noise = (Math.random() - 0.5) * 0.5;
+                
+                vertices[i + 2] = wave + noise; // Z coordinate (height)
+            }
+            
+            geometry.computeVertexNormals();
+            
+            // Retro wireframe material
+            const material = new THREE.MeshPhongMaterial({
+                color: sentiment > 0 ? 0x00ff88 : sentiment < 0 ? 0xff0088 : 0x667eea,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.8,
+                emissive: sentiment > 0 ? 0x00ff88 : sentiment < 0 ? 0xff0088 : 0x667eea,
+                emissiveIntensity: 0.3
+            });
+            
+            terrain = new THREE.Mesh(geometry, material);
+            terrain.rotation.x = -Math.PI / 2;
+            scene.add(terrain);
+            
+            // Update info
+            document.getElementById('vertex-count').textContent = vertices.length / 3;
+            document.getElementById('sentiment-value').textContent = 
+                sentiment > 0.3 ? 'Positive 😊' : 
+                sentiment < -0.3 ? 'Negative 😔' : 
+                'Neutral 😐';
+        }
+        
+        function animate() {
+            animationId = requestAnimationFrame(animate);
+            
+            // Rotate terrain slowly
+            if (terrain) {
+                terrain.rotation.z += 0.001;
+            }
+            
+            // Orbit camera
+            const time = Date.now() * 0.0002;
+            camera.position.x = Math.sin(time) * 10;
+            camera.position.z = Math.cos(time) * 10;
+            camera.lookAt(0, 0, 0);
+            
+            renderer.render(scene, camera);
+        }
+        
+        function updateDreamMap(sentiment) {
+            sentimentHistory.push(sentiment);
+            if (sentimentHistory.length > 10) {
+                sentimentHistory.shift();
+            }
+            
+            const avgSentiment = sentimentHistory.reduce((a, b) => a + b, 0) / sentimentHistory.length;
+            createTerrain(avgSentiment);
+        }
+        
+        function switchTab(tabName) {
+            // Update tab buttons
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            // Update tab content
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            document.getElementById(tabName + '-tab').classList.add('active');
+            
+            // Initialize Dream Map if switching to it
+            if (tabName === 'dreammap' && !scene) {
+                setTimeout(initDreamMap, 100);
+            }
+        }
+        
+        function connect() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                addMessage('System', 'Already connected');
+                return;
+            }
+            
+            ws = new WebSocket('ws://127.0.0.1:8080');
+            
+            ws.onopen = () => {
+                updateStatus(true);
+                addMessage('System', 'Connected to OmnyxNet backend');
+            };
+            
+            ws.onclose = () => {
+                updateStatus(false);
+                addMessage('System', 'Disconnected from backend');
+            };
+            
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+                addMessage('System', 'Connection error');
+            };
+            
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    handleMessage(data);
+                } catch (e) {
+                    console.error('Failed to parse message:', e);
+                }
+            };
+        }
+        
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+        
+        function updateStatus(connected) {
+            const statusEl = document.getElementById('status');
+            if (connected) {
+                statusEl.className = 'status connected';
+                statusEl.textContent = '✅ Connected to backend';
+            } else {
+                statusEl.className = 'status disconnected';
+                statusEl.textContent = '⚠️ Disconnected from backend';
+            }
+        }
+        
+        function handleMessage(data) {
+            console.log('Received:', data);
+            
+            switch (data.type) {
+                case 'MessageReceived':
+                    addMessage(data.sender_id || 'Unknown', data.content || 'No content');
+                    messageCount++;
+                    document.getElementById('message-count').textContent = messageCount;
+                    break;
+                    
+                case 'MetricsUpdate':
+                    document.getElementById('active-peers').textContent = data.active_peers || 0;
+                    document.getElementById('total-power').textContent = (data.total_power || 0).toFixed(0);
+                    document.getElementById('encryption-level').textContent = data.encryption_level || 'Unknown';
+                    
+                    // Update Dream Map based on network activity
+                    if (data.active_peers > 0) {
+                        const networkSentiment = Math.min(data.active_peers / 10, 1);
+                        updateDreamMap(networkSentiment * 0.5);
+                    }
+                    break;
+                
+                case 'TerrainUpdate':
+                    // Real terrain data from Python ML layer
+                    if (data.data) {
+                        updateDreamMapFromData(data.data);
+                    }
+                    break;
+                    
+                case 'PeerList':
+                    addMessage('System', `Peer list updated: ${data.peers ? data.peers.length : 0} peers`);
+                    break;
+                    
+                case 'Error':
+                    addMessage('Error', data.message || 'Unknown error');
+                    break;
+                    
+                case 'Success':
+                    addMessage('System', data.message || 'Operation successful');
+                    break;
+                    
+                default:
+                    addMessage('System', `Unknown message type: ${data.type}`);
+            }
+        }
+        
+        function updateDreamMapFromData(terrainData) {
+            // Remove old terrain
+            if (terrain) {
+                scene.remove(terrain);
+                terrain.geometry.dispose();
+                terrain.material.dispose();
+            }
+            
+            const vertices = terrainData.vertices;
+            const colors = terrainData.colors;
+            const sentiment = terrainData.sentiment;
+            const resolution = terrainData.resolution;
+            
+            // Create geometry from received data
+            const geometry = new THREE.BufferGeometry();
+            
+            // Set vertices
+            const positions = new Float32Array(vertices);
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            
+            // Set colors
+            const colorArray = new Float32Array(colors);
+            geometry.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
+            
+            // Create indices for triangles
+            const indices = [];
+            for (let y = 0; y < resolution - 1; y++) {
+                for (let x = 0; x < resolution - 1; x++) {
+                    const a = y * resolution + x;
+                    const b = y * resolution + x + 1;
+                    const c = (y + 1) * resolution + x;
+                    const d = (y + 1) * resolution + x + 1;
+                    
+                    indices.push(a, b, c);
+                    indices.push(b, d, c);
+                }
+            }
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+            
+            // Create material with vertex colors
+            const material = new THREE.MeshPhongMaterial({
+                vertexColors: true,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.8,
+                emissive: sentiment > 0 ? 0x00ff88 : sentiment < 0 ? 0xff0088 : 0x667eea,
+                emissiveIntensity: 0.3
+            });
+            
+            terrain = new THREE.Mesh(geometry, material);
+            terrain.rotation.x = -Math.PI / 2;
+            scene.add(terrain);
+            
+            // Update info
+            document.getElementById('vertex-count').textContent = terrainData.vertex_count;
+            document.getElementById('sentiment-value').textContent = 
+                sentiment > 0.3 ? 'Positive 😊' : 
+                sentiment < -0.3 ? 'Negative 😔' : 
+                'Neutral 😐';
+            
+            console.log('Updated Dream Map with real terrain data:', terrainData);
+        }
+        
+        function addMessage(sender, content) {
+            const messagesEl = document.getElementById('messages');
+            
+            // Clear placeholder
+            if (messagesEl.children.length === 1 && messagesEl.children[0].tagName === 'P') {
+                messagesEl.innerHTML = '';
+            }
+            
+            const messageEl = document.createElement('div');
+            messageEl.className = 'message';
+            messageEl.innerHTML = `
+                <div class="message-header">
+                    <strong>${sender}</strong>
+                    <span>${new Date().toLocaleTimeString()}</span>
+                </div>
+                <div class="message-content">${content}</div>
+            `;
+            
+            messagesEl.appendChild(messageEl);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+        
+        function sendTestMessage() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('Not connected to backend');
+                return;
+            }
+            
+            const message = {
+                type: 'SendMessage',
+                content: 'Hello from test frontend!',
+                recipient_id: 'test-peer',
+                encryption_mode: currentMode
+            };
+            
+            ws.send(JSON.stringify(message));
+            addMessage('You', 'Sent test message');
+        }
+        
+        // Encryption mode selection
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentMode = btn.dataset.mode;
+                document.getElementById('encryption-level').textContent = 
+                    currentMode.charAt(0).toUpperCase() + currentMode.slice(1);
+            });
+        });
+        
+        // Auto-connect on load
+        window.addEventListener('load', () => {
+            setTimeout(connect, 500);
+        });
+    </script>
+</body>
+</html>

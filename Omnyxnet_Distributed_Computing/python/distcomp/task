@@ -1,0 +1,482 @@
+"""
+Task Decomposition Module for Distributed Computing
+
+This module handles splitting large tasks into smaller subtasks that can be
+distributed across multiple compute nodes in the network.
+"""
+
+import hashlib
+import json
+import struct
+from dataclasses import dataclass, field
+from typing import List, Dict, Any, Optional, Tuple
+from enum import Enum
+import asyncio
+
+
+class TaskType(Enum):
+    """Types of tasks that can be decomposed"""
+    MAP = "map"           # Map operation
+    REDUCE = "reduce"     # Reduce operation
+    STREAM = "stream"     # Stream processing
+    BATCH = "batch"      # Batch processing
+    ML_INFERENCE = "ml_inference"  # ML model inference
+    ML_TRAINING = "ml_training"    # ML model training
+
+
+class DecompositionStrategy(Enum):
+    """Strategies for decomposing tasks"""
+    SIZE_BASED = "size_based"       # Split by data size
+    COMPUTE_BASED = "compute_based" # Split by compute intensity
+    DATA_DEPENDENCY = "data_dependency"  # Split by data dependencies
+    PIPELINE = "pipeline"           # Pipeline parallel
+
+
+@dataclass
+class SubTask:
+    """A decomposed subtask"""
+    id: str
+    task_type: TaskType
+    input_data_ref: str  # Reference to input data
+    output_data_ref: str  # Reference to output data
+    requirements: Dict[str, Any]
+    dependencies: List[str] = field(default_factory=list)
+    priority: int = 0
+    metadata: Dict[str, Any] = field(default_factory=dict)
+    
+    def to_dict(self) -> Dict:
+        return {
+            "id": self.id,
+            "task_type": self.task_type.value,
+            "input_data_ref": self.input_data_ref,
+            "output_data_ref": self.output_data_ref,
+            "requirements": self.requirements,
+            "dependencies": self.dependencies,
+            "priority": self.priority,
+            "metadata": self.metadata
+        }
+
+
+@dataclass
+class TaskDecomposition:
+    """Result of task decomposition"""
+    original_task_id: str
+    subtasks: List[SubTask]
+    strategy: DecompositionStrategy
+    execution_order: List[List[str]]  # Groups of tasks that can run in parallel
+    
+    def to_dict(self) -> Dict:
+        return {
+            "original_task_id": self.original_task_id,
+            "subtasks": [st.to_dict() for st in self.subtasks],
+            "strategy": self.strategy.value,
+            "execution_order": self.execution_order
+        }
+
+
+class TaskDecomposer:
+    """
+    Decomposes large tasks into smaller subtasks for distributed execution.
+    """
+    
+    def __init__(
+        self,
+        max_subtask_size_mb: int = 10,
+        max_subtask_compute_units: int = 1000,
+        enable_pipeline: bool = True
+    ):
+        self.max_subtask_size_mb = max_subtask_size_mb
+        self.max_subtask_compute_units = max_subtask_compute_units
+        self.enable_pipeline = enable_pipeline
+    
+    def decompose(
+        self,
+        task_id: str,
+        task_type: TaskType,
+        input_data_size: int,
+        input_data_hash: str,
+        requirements: Dict[str, Any],
+        strategy: DecompositionStrategy = DecompositionStrategy.SIZE_BASED
+    ) -> TaskDecomposition:
+        """
+        Decompose a task into subtasks.
+        
+        Args:
+            task_id: Original task ID
+            task_type: Type of task
+            input_data_size: Size of input data in bytes
+            input_data_hash: Hash of input data
+            requirements: Resource requirements
+            strategy: Decomposition strategy to use
+            
+        Returns:
+            TaskDecomposition with subtasks
+        """
+        
+        if strategy == DecompositionStrategy.SIZE_BASED:
+            return self._decompose_by_size(
+                task_id, task_type, input_data_size, input_data_hash, requirements
+            )
+        elif strategy == DecompositionStrategy.COMPUTE_BASED:
+            return self._decompose_by_compute(
+                task_id, task_type, input_data_size, input_data_hash, requirements
+            )
+        elif strategy == DecompositionStrategy.PIPELINE:
+            return self._decompose_pipeline(
+                task_id, task_type, input_data_size, input_data_hash, requirements
+            )
+        else:
+            # Default to single task
+            return self._create_single_task(
+                task_id, task_type, input_data_size, input_data_hash, requirements
+            )
+    
+    def _decompose_by_size(
+        self,
+        task_id: str,
+        task_type: TaskType,
+        input_data_size: int,
+        input_data_hash: str,
+        requirements: Dict[str, Any]
+    ) -> TaskDecomposition:
+        """Split task based on input data size"""
+        
+        max_size = self.max_subtask_size_mb * 1024 * 1024
+        num_subtasks = max(1, (input_data_size + max_size - 1) // max_size)
+        
+        subtasks = []
+        chunk_size = input_data_size // num_subtasks if num_subtasks > 0 else input_data_size
+        
+        for i in range(num_subtasks):
+            start = i * chunk_size
+            end = min((i + 1) * chunk_size, input_data_size)
+            
+            subtask = SubTask(
+                id=f"{task_id}_sub_{i}",
+                task_type=task_type,
+                input_data_ref=f"{input_data_hash}:{start}:{end}",
+                output_data_ref=f"{task_id}_output_{i}",
+                requirements=requirements.copy(),
+                priority=0,
+                metadata={
+                    "chunk_start": start,
+                    "chunk_end": end,
+                    "chunk_size": end - start
+                }
+            )
+            subtasks.append(subtask)
+        
+        # All subtasks can run in parallel
+        execution_order = [list(range(num_subtasks))]
+        
+        return TaskDecomposition(
+            original_task_id=task_id,
+            subtasks=subtasks,
+            strategy=DecompositionStrategy.SIZE_BASED,
+            execution_order=execution_order
+        )
+    
+    def _decompose_by_compute(
+        self,
+        task_id: str,
+        task_type: TaskType,
+        input_data_size: int,
+        input_data_hash: str,
+        requirements: Dict[str, Any]
+    ) -> TaskDecomposition:
+        """Split task based on estimated compute requirements"""
+        
+        # Estimate compute based on task type
+        compute_per_mb = self._get_compute_intensity(task_type)
+        total_compute = (input_data_size // (1024 * 1024)) * compute_per_mb
+        
+        num_subtasks = max(1, total_compute // self.max_subtask_compute_units)
+        
+        subtasks = []
+        chunk_size = input_data_size // num_subtasks if num_subtasks > 0 else input_data_size
+        
+        for i in range(num_subtasks):
+            start = i * chunk_size
+            end = min((i + 1) * chunk_size, input_data_size)
+            
+            subtask = SubTask(
+                id=f"{task_id}_sub_{i}",
+                task_type=task_type,
+                input_data_ref=f"{input_data_hash}:{start}:{end}",
+                output_data_ref=f"{task_id}_output_{i}",
+                requirements=requirements.copy(),
+                priority=0,
+                metadata={
+                    "chunk_start": start,
+                    "chunk_end": end,
+                    "compute_estimate": compute_per_mb * ((end - start) // (1024 * 1024))
+                }
+            )
+            subtasks.append(subtask)
+        
+        execution_order = [list(range(num_subtasks))]
+        
+        return TaskDecomposition(
+            original_task_id=task_id,
+            subtasks=subtasks,
+            strategy=DecompositionStrategy.COMPUTE_BASED,
+            execution_order=execution_order
+        )
+    
+    def _decompose_pipeline(
+        self,
+        task_id: str,
+        task_type: TaskType,
+        input_data_size: int,
+        input_data_hash: str,
+        requirements: Dict[str, Any]
+    ) -> TaskDecomposition:
+        """Create pipeline stages for task execution"""
+        
+        # Create pipeline stages: read -> process -> write
+        stages = ["read", "compute", "write"]
+        num_pipes = max(1, input_data_size // (self.max_subtask_size_mb * 1024 * 1024))
+        
+        subtasks = []
+        
+        for i in range(num_pipes):
+            stage_dependencies = []
+            
+            for stage_idx, stage in enumerate(stages):
+                subtask_id = f"{task_id}_pipe_{i}_{stage}"
+                
+                # Compute stage has dependency on read stage
+                if stage_idx > 0:
+                    stage_dependencies.append(f"{task_id}_pipe_{i}_{stages[stage_idx-1]}")
+                
+                subtask = SubTask(
+                    id=subtask_id,
+                    task_type=task_type,
+                    input_data_ref=f"{input_data_hash}:{i}:{i+1}",
+                    output_data_ref=f"{task_id}_output_{i}_{stage}",
+                    requirements=requirements.copy(),
+                    dependencies=stage_dependencies.copy(),
+                    priority=stage_idx,
+                    metadata={
+                        "pipeline_stage": stage,
+                        "pipeline_index": i,
+                        "total_pipelines": num_pipes
+                    }
+                )
+                subtasks.append(subtask)
+        
+        # Execution order groups stages that can run in parallel
+        execution_order = []
+        for stage in stages:
+            stage_tasks = [st.id for st in subtasks if st.metadata.get("pipeline_stage") == stage]
+            if stage_tasks:
+                execution_order.append(stage_tasks)
+        
+        return TaskDecomposition(
+            original_task_id=task_id,
+            subtasks=subtasks,
+            strategy=DecompositionStrategy.PIPELINE,
+            execution_order=execution_order
+        )
+    
+    def _create_single_task(
+        self,
+        task_id: str,
+        task_type: TaskType,
+        input_data_size: int,
+        input_data_hash: str,
+        requirements: Dict[str, Any]
+    ) -> TaskDecomposition:
+        """Create a single task (no decomposition)"""
+        
+        subtask = SubTask(
+            id=f"{task_id}_sub_0",
+            task_type=task_type,
+            input_data_ref=f"{input_data_hash}:0:{input_data_size}",
+            output_data_ref=f"{task_id}_output_0",
+            requirements=requirements
+        )
+        
+        return TaskDecomposition(
+            original_task_id=task_id,
+            subtasks=[subtask],
+            strategy=DecompositionStrategy.SIZE_BASED,
+            execution_order=[[0]]
+        )
+    
+    def _get_compute_intensity(self, task_type: TaskType) -> int:
+        """Get estimated compute intensity per MB for task type"""
+        
+        intensities = {
+            TaskType.MAP: 100,
+            TaskType.REDUCE: 500,
+            TaskType.STREAM: 50,
+            TaskType.BATCH: 200,
+            TaskType.ML_INFERENCE: 1000,
+            TaskType.ML_TRAINING: 5000
+        }
+        return intensities.get(task_type, 100)
+
+
+class TaskAggregator:
+    """
+    Aggregates results from multiple subtasks.
+    """
+    
+    def __init__(self, strategy: str = "concat"):
+        self.strategy = strategy
+    
+    async def aggregate(
+        self,
+        subtask_results: List[Tuple[str, bytes]]
+    ) -> bytes:
+        """
+        Aggregate results from subtasks.
+        
+        Args:
+            subtask_results: List of (subtask_id, result_data) tuples
+            
+        Returns:
+            Aggregated result
+        """
+        
+        if self.strategy == "concat":
+            return self._concat_results(subtask_results)
+        elif self.strategy == "merge":
+            return self._merge_results(subtask_results)
+        elif self.strategy == "reduce":
+            return self._reduce_results(subtask_results)
+        else:
+            raise ValueError(f"Unknown aggregation strategy: {self.strategy}")
+    
+    def _concat_results(self, results: List[Tuple[str, bytes]]) -> bytes:
+        """Concatenate all results"""
+        return b"".join([r[1] for r in sorted(results, key=lambda x: x[0])])
+    
+    def _merge_results(self, results: List[Tuple[str, bytes]]) -> bytes:
+        """Merge JSON results"""
+        merged = {}
+        for subtask_id, data in results:
+            try:
+                obj = json.loads(data.decode())
+                merged[subtask_id] = obj
+            except:
+                pass
+        return json.dumps(merged).encode()
+    
+    def _reduce_results(self, results: List[Tuple[str, bytes]]) -> bytes:
+        """Reduce/aggregate numeric results"""
+        total = 0
+        for subtask_id, data in results:
+            try:
+                total += int(data.decode())
+            except:
+                pass
+        return str(total).encode()
+
+
+class TaskScheduler:
+    """
+    Schedules subtasks for execution on available compute nodes.
+    """
+    
+    def __init__(self, max_parallel: int = 10):
+        self.max_parallel = max_parallel
+        self.pending_tasks: Dict[str, SubTask] = {}
+        self.running_tasks: Dict[str, str] = {}  # task_id -> node_id
+        self.completed_tasks: Dict[str, bytes] = {}
+    
+    def schedule(self, decomposition: TaskDecomposition) -> List[List[str]]:
+        """
+        Schedule subtasks based on dependencies and parallel capacity.
+        
+        Returns:
+            List of task ID groups that can be executed in parallel
+        """
+        
+        scheduled = []
+        
+        for stage in decomposition.execution_order:
+            stage_scheduled = []
+            
+            for task_id in stage:
+                if self._can_schedule(task_id, decomposition):
+                    stage_scheduled.append(task_id)
+                    self.running_tasks[task_id] = "pending"  # Placeholder node
+            
+            if stage_scheduled:
+                scheduled.append(stage_scheduled)
+        
+        return scheduled
+    
+    def _can_schedule(self, task_id: str, decomposition: TaskDecomposition) -> bool:
+        """Check if task can be scheduled (dependencies met)"""
+        
+        task = next((t for t in decomposition.subtasks if t.id == task_id), None)
+        if not task:
+            return False
+        
+        # Check all dependencies are completed
+        for dep_id in task.dependencies:
+            if dep_id not in self.completed_tasks:
+                return False
+        
+        return True
+    
+    def mark_complete(self, task_id: str, result: bytes):
+        """Mark task as completed"""
+        self.completed_tasks[task_id] = result
+        if task_id in self.running_tasks:
+            del self.running_tasks[task_id]
+    
+    def get_status(self) -> Dict[str, Any]:
+        """Get scheduler status"""
+        return {
+            "pending": len(self.pending_tasks),
+            "running": len(self.running_tasks),
+            "completed": len(self.completed_tasks)
+        }
+
+
+# Example usage
+async def main():
+    """Example task decomposition"""
+    
+    decomposer = TaskDecomposer(
+        max_subtask_size_mb=10,
+        max_subtask_compute_units=1000
+    )
+    
+    # Decompose a large ML inference task
+    decomposition = decomposer.decompose(
+        task_id="ml_task_001",
+        task_type=TaskType.ML_INFERENCE,
+        input_data_size=100 * 1024 * 1024,  # 100MB
+        input_data_hash="abc123",
+        requirements={
+            "memory_mb": 512,
+            "compute_units": 1000,
+            "gpu_required": True
+        },
+        strategy=DecompositionStrategy.PIPELINE
+    )
+    
+    print(json.dumps(decomposition.to_dict(), indent=2))
+    
+    # Schedule tasks
+    scheduler = TaskScheduler(max_parallel=10)
+    schedule = scheduler.schedule(decomposition)
+    print(f"\nExecution schedule: {schedule}")
+    
+    # Aggregate results (mock)
+    aggregator = TaskAggregator(strategy="concat")
+    results = [
+        (f"ml_task_001_pipe_0_compute", b"result_part_1"),
+        (f"ml_task_001_pipe_1_compute", b"result_part_2")
+    ]
+    aggregated = await aggregator.aggregate(results)
+    print(f"\nAggregated result: {aggregated}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

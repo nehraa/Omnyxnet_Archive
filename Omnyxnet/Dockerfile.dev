@@ -1,0 +1,32 @@
+FROM python:3.11-slim
+
+# Install build deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user for running tests
+RUN useradd -m testuser
+WORKDIR /app
+
+# Upgrade pip and install core Python dependencies needed for most tests
+RUN pip install --upgrade pip setuptools wheel && \
+    pip install \
+    pycapnp>=1.0.0 \
+    click>=8.1.0 \
+    pyyaml>=6.0 \
+    pytest>=7.0.0 \
+    numpy>=1.24.0 \
+    ruff \
+    black \
+    mypy
+
+# Note: torch is not installed by default due to size, install separately if needed:
+# RUN pip install torch>=2.0.0
+# For tests requiring torch, use: pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+# Default to bash so we can run commands: e.g. `docker run --rm -v $PWD:/app -w /app omnyxnet:dev pytest`
+USER testuser
+CMD ["bash"]

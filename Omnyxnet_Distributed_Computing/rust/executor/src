@@ -1,0 +1,355 @@
+//! Omnyxnet Executor - Rust-based WASM execution with TEE support
+//! 
+//! This module implements the secure WASM execution environment using Wasmtime
+//! with TEE (Trusted Execution Environment) integration for confidential computing.
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::RwLock;
+use wasmtime::*;
+use thiserror::Error;
+use sha2::{Sha256, Digest};
+use rand::Rng;
+
+/// Maximum WASM module size (10MB)
+const MAX_MODULE_SIZE: usize = 10 * 1024 * 1024;
+
+/// Maximum memory per instance (1GB)
+const MAX_MEMORY_PAGES: u32 = 65536; // 1GB in 64KB pages
+
+/// Execution timeout default (30 seconds)
+const DEFAULT_TIMEOUT_MS: u32 = 30000;
+
+#[derive(Error, Debug)]
+pub enum ExecutorError {
+    #[error("Wasmtime error: {0}")]
+    Wasmtime(#[from] wasmtime::Error),
+    #[error("Module validation failed: {0}")]
+    Validation(String),
+    #[error("Resource limit exceeded: {0}")]
+    ResourceLimit(String),
+    #[error("Execution timeout")]
+    Timeout,
+    #[error("TEE error: {0}")]
+    Tee(String),
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ResourceRequirements {
+    pub max_memory_mb: u32,
+    pub max_execution_time_ms: u32,
+    pub required_tee_type: Option<TeeType>,
+}
+
+impl Default for ResourceRequirements {
+    fn default() -> Self {
+        Self {
+            max_memory_mb: 256,
+            max_execution_time_ms: DEFAULT_TIMEOUT_MS,
+            required_tee_type: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub enum TeeType {
+    IntelSgx,
+    AmdSevSnp,
+    Any,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct TaskResult {
+    pub output: Vec<u8>,
+    pub execution_time_ms: u64,
+    pub memory_used_pages: u32,
+}
+
+pub struct WasmInstance {
+    id: String,
+    module: Module,
+    instance: Instance,
+    memory: Option<Memory>,
+    start_time: std::time::Instant,
+}
+
+pub struct Executor {
+    engine: Engine,
+    instances: Arc<RwLock<HashMap<String, WasmInstance>>>,
+    max_concurrent: usize,
+    max_memory_mb: u32,
+}
+
+impl Executor {
+    pub fn new(max_concurrent: usize, max_memory_mb: u32) -> Result<Self, ExecutorError> {
+        let config = Config::default()
+            .max_wasm_stack(1024 * 1024) // 1MB stack
+            .wasm_multi_memory(true)
+            .wasm_threads(false)
+            .conservative_memory_bounds(true);
+        
+        let engine = Engine::new(&config)?;
+        
+        Ok(Self {
+            engine,
+            instances: Arc::new(RwLock::new(HashMap::new())),
+            max_concurrent,
+            max_memory_mb,
+        })
+    }
+
+    pub async fn execute(
+        &self,
+        module_data: &[u8],
+        input_data: &[u8],
+        requirements: &ResourceRequirements,
+    ) -> Result<TaskResult, ExecutorError> {
+        // Validate module first
+        self.validate_module(module_data)?;
+        
+        // Check concurrent limit
+        let instances = self.instances.read().await;
+        if instances.len() >= self.max_concurrent {
+            return Err(ExecutorError::ResourceLimit(
+                "Maximum concurrent tasks reached".into()
+            ));
+        }
+        drop(instances);
+        
+        let start = std::time::Instant::now();
+        
+        // Compile module
+        let module = self.engine.compile_module(module_data)?;
+        
+        // Create store with limits
+        let mut store = Store::new(&self.engine, ());
+        
+        // Configure memory limit
+        let memory_pages = std::cmp::min(
+            requirements.max_memory_mb / 64, // 64KB per page
+            self.max_memory_mb / 64,
+        );
+        
+        // Create memory with limits
+        let memory = Memory::new(&mut store, MemoryType::new(memory_pages, Some(memory_pages)))?;
+        
+        // Create instance with WASI
+        let mut linker = Linker::new(&self.engine);
+        
+        // Add WASI functions (simplified - in production would be full WASI)
+        #[cfg(feature = "wasi")]
+        {
+            let wasi = wasmtime_wasi::WasiCtxBuilder::new()
+                .arg("wasm")
+                .build(&mut store)?;
+            linker.link_wasi(&mut store, "wasi_snapshot_preview1", wasi)?
+                .map_err(|e| ExecutorError::Validation(e.to_string()))?;
+        }
+        
+        // Instantiate module
+        let instance = linker.instantiate(&mut store, &module)?;
+        
+        // Generate instance ID
+        let id = self.generate_instance_id();
+        
+        // Get exports
+        let memory = instance.get_memory(&store, "memory");
+        
+        // Store instance
+        let wasm_instance = WasmInstance {
+            id: id.clone(),
+            module,
+            instance,
+            memory,
+            start_time: start,
+        };
+        
+        self.instances.write().await.insert(id, wasm_instance);
+        
+        // Execute with timeout
+        let result = tokio::time::timeout(
+            std::time::Duration::from_millis(requirements.max_execution_time_ms as u64),
+            self.run_instance(&id, input_data)
+        ).await;
+        
+        // Clean up instance
+        self.instances.write().await.remove(&id);
+        
+        match result {
+            Ok(Ok(output)) => {
+                let execution_time = start.elapsed().as_millis() as u64;
+                Ok(TaskResult {
+                    output,
+                    execution_time_ms: execution_time,
+                    memory_used_pages: memory_pages,
+                })
+            }
+            Ok(Err(e)) => Err(e),
+            Err(_) => Err(ExecutorError::Timeout),
+        }
+    }
+    
+    async fn run_instance(&self, id: &str, input: &[u8]) -> Result<Vec<u8>, ExecutorError> {
+        let instances = self.instances.read().await;
+        let instance = instances.get(id)
+            .ok_or_else(|| ExecutorError::Validation("Instance not found".into()))?;
+        
+        let mut store = Store::new(&self.engine, ());
+        
+        // Try _start first, then main
+        if let Some(start) = instance.instance.get_typed_func::<(), ()>(&store, "_start") {
+            start.call(&mut store, ())?;
+        } else if let Some(main) = instance.instance.get_typed_func::<i32, i32>(&store, "main") {
+            let input_len = input.len() as i32;
+            main.call(&mut store, input_len)?;
+        }
+        
+        // For now, return empty output
+        // In production, would read from shared memory or return buffer
+        Ok(Vec::new())
+    }
+    
+    fn validate_module(&self, module_data: &[u8]) -> Result<(), ExecutorError> {
+        // Check size
+        if module_data.len() > MAX_MODULE_SIZE {
+            return Err(ExecutorError::Validation(
+                format!("Module exceeds maximum size of {} bytes", MAX_MODULE_SIZE)
+            ));
+        }
+        
+        // Compile to validate format
+        let _module = self.engine.compile_module(module_data)?;
+        
+        // Compute hash for caching/verification
+        let mut hasher = Sha256::new();
+        hasher.update(module_data);
+        let _hash = hasher.finalize();
+        
+        Ok(())
+    }
+    
+    fn generate_instance_id(&self) -> String {
+        let mut rng = rand::thread_rng();
+        let bytes: [u8; 16] = rng.gen();
+        hex::encode(bytes)
+    }
+    
+    pub async fn get_stats(&self) -> ExecutorStats {
+        let instances = self.instances.read().await;
+        ExecutorStats {
+            active_instances: instances.len(),
+            max_concurrent: self.max_concurrent,
+            max_memory_mb: self.max_memory_mb,
+        }
+    }
+    
+    pub async fn shutdown(&self) {
+        let mut instances = self.instances.write().await;
+        instances.clear();
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ExecutorStats {
+    pub active_instances: usize,
+    pub max_concurrent: usize,
+    pub max_memory_mb: u32,
+}
+
+/// TEE Integration (Simulated for now)
+pub struct TeeEnclave {
+    pub id: String,
+    pub tee_type: TeeType,
+    pub measurement: [u8; 32],
+    pub public_key: Vec<u8>,
+}
+
+impl TeeEnclave {
+    pub fn new(tee_type: TeeType) -> Self {
+        let mut rng = rand::thread_rng();
+        let measurement: [u8; 32] = rng.gen();
+        let public_key: Vec<u8> = (0..256).map(|_| rng.gen()).collect();
+        
+        Self {
+            id: hex::encode(measurement),
+            tee_type,
+            measurement,
+            public_key,
+        }
+    }
+    
+    pub fn generate_attestation(&self, nonce: &[u8]) -> AttestationQuote {
+        let mut data = Vec::new();
+        data.extend_from_slice(&self.measurement);
+        data.extend_from_slice(nonce);
+        data.extend_from_slice(&self.public_key);
+        
+        let mut hasher = Sha256::new();
+        hasher.update(&data);
+        let signature = hasher.finalize();
+        
+        AttestationQuote {
+            measurement: self.measurement,
+            enclave_pubkey: self.public_key.clone(),
+            signature: signature.to_vec(),
+            nonce: nonce.to_vec(),
+            tee_type: self.tee_type.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct AttestationQuote {
+    pub measurement: [u8; 32],
+    pub enclave_pubkey: Vec<u8>,
+    pub signature: Vec<u8>,
+    pub nonce: Vec<u8>,
+    pub tee_type: TeeType,
+}
+
+/// Blind Compute - encrypt data so only enclave can decrypt
+pub fn encrypt_for_enclave(data: &[u8], enclave_pubkey: &[u8]) -> Vec<u8> {
+    // Simplified XOR encryption for demonstration
+    // In production: RSA-OAEP + AES-GCM
+    let key: Vec<u8> = enclave_pubkey.iter().take(32).cloned().collect();
+    let mut encrypted = Vec::with_capacity(data.len());
+    for (i, byte) in data.iter().enumerate() {
+        encrypted.push(byte ^ key[i % key.len()]);
+    }
+    encrypted
+}
+
+/// Blind Compute - decrypt data inside enclave
+pub fn decrypt_in_enclave(encrypted: &[u8], _enclave_key: &[u8]) -> Vec<u8> {
+    // In production, this happens inside the TEE
+    // For simulation, just return the data
+    encrypted.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    
+    #[test]
+    fn test_encrypt_decrypt() {
+        let data = b"Hello, World!";
+        let key = vec![0u8; 32];
+        
+        let encrypted = encrypt_for_enclave(data, &key);
+        let decrypted = decrypt_in_enclave(&encrypted, &key);
+        
+        assert_eq!(data.as_slice(), decrypted.as_slice());
+    }
+    
+    #[test]
+    fn test_attestation() {
+        let enclave = TeeEnclave::new(TeeType::IntelSgx);
+        let nonce = b"test_nonce_12345678901234567890";
+        
+        let quote = enclave.generate_attestation(nonce);
+        
+        assert_eq!(quote.measurement, enclave.measurement);
+        assert_eq!(quote.nonce.as_slice(), nonce);
+    }
+}

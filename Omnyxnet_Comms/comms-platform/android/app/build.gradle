@@ -1,0 +1,124 @@
+// build.gradle (app module) — OmnyxNet Android
+//
+// Targets Android 10+ (API 29) as per Requirement 18.
+// Compile SDK 34, min SDK 29.
+// Enables NDK for the Rust IPC JNI bridge (libomnyxnet_backend.so).
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+}
+
+android {
+    namespace = "com.omnyxnet.comms"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId      = "com.omnyxnet.comms"
+        minSdk             = 29   // Android 10 — Requirement 18.2
+        targetSdk          = 34
+        versionCode        = 1
+        versionName        = "1.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // NDK ABI filters: arm64 (modern flagship) + x86_64 (emulators).
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+
+        // The Rust backend is compiled via cargo-ndk and placed in jniLibs/.
+        externalNativeBuild {
+            cmake {
+                cppFlags("-std=c++17")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/jni/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled   = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            isDebuggable = true
+        }
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.4"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    // JNI libraries built by cargo-ndk go here.
+    sourceSets["main"].jniLibs.srcDir("src/main/jniLibs")
+}
+
+dependencies {
+    // Compose BOM — pins all Compose versions together.
+    val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
+
+    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+    implementation("androidx.activity:activity-compose:1.8.2")
+
+    // Jetpack Compose
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.navigation:navigation-compose:2.7.7")
+
+    // ML Kit face detection (Bio-Signature — Requirement 9)
+    implementation("com.google.mlkit:face-detection:16.1.5")
+    implementation("com.google.mlkit:face-mesh-detection:16.0.0-beta3")
+
+    // CameraX (for Bio-Signature live feed)
+    implementation("androidx.camera:camera-core:1.3.1")
+    implementation("androidx.camera:camera-camera2:1.3.1")
+    implementation("androidx.camera:camera-lifecycle:1.3.1")
+    implementation("androidx.camera:camera-view:1.3.1")
+
+    // OpenGL ES support (DreamMap + VibeNebula renderers — Requirement 10, 7)
+    implementation("androidx.opengl:opengl:1.0.0-alpha01")
+
+    // Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
+    // JSON serialisation (IPC framing)
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
+
+    // Testing
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}

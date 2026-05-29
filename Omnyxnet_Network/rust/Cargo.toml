@@ -1,0 +1,61 @@
+[package]
+name = "omnyxnet_core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# Cap'n Proto
+capnp = "0.19"
+capnp-rpc = "0.19"
+
+# Async runtime
+tokio = { version = "1.40", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+
+# Networking
+futures = "0.3"
+
+# Cryptography
+ring = "0.17"
+rand = "0.8"
+sha2 = "0.10"
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+base64 = "0.21"
+
+# Error handling
+anyhow = "1.0"
+thiserror = "1.0"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Memory management
+libc = "0.2"
+memmap2 = "0.9"
+
+# Compression
+zstd = "0.13"
+
+# WebSocket
+tokio-tungstenite = "0.21"
+
+# File operations
+uuid = { version = "1.10", features = ["v4", "serde"] }
+
+[build-dependencies]
+capnpc = "0.19"
+
+[dev-dependencies]
+tempfile = "3.8"
+
+[lib]
+name = "omnyxnet_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "omnyxnet_core"
+path = "src/main.rs"

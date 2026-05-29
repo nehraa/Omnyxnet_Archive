@@ -1,0 +1,36 @@
+{
+  "name": "omnyxnet-web-client",
+  "version": "1.0.0",
+  "description": "Web Client for Distributed Mist Computing Framework",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "lint": "eslint src --ext ts,tsx"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.20.0",
+    "@libp2p/kad-dht": "^10.0.0",
+    "@libp2p/mplex": "^9.0.0",
+    "@libp2p/peer-id": "^3.0.0",
+    "@libp2p/webrtc": "^3.0.0",
+    "@libp2p/websockets": "^7.0.0",
+    "libp2p": "^1.0.0",
+    "react-dropzone": "^14.2.3",
+    "react-icons": "^4.12.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "@vitejs/plugin-react": "^4.2.0",
+    "eslint": "^8.56.0",
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "typescript": "^5.3.0",
+    "vite": "^5.0.0"
+  }
+}
